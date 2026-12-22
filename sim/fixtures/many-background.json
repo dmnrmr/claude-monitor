@@ -1,0 +1,117 @@
+{
+  "t": "view",
+  "tz": 120,
+  "now": 1797340000000,
+  "host": "dev-pc",
+  "sessions": [
+    {
+      "id": "id-1",
+      "project": "frontend",
+      "title": "Refactor the order form",
+      "state": "waiting",
+      "kind": "permission",
+      "text": "Allow Bash: npm run build",
+      "since": 1797339880000,
+      "error": null
+    },
+    {
+      "id": "id-5",
+      "project": "e2e-tests",
+      "title": "Tests for triggers",
+      "state": "waiting",
+      "kind": "question",
+      "text": "Question: Which report format does management need?",
+      "since": 1797339970000,
+      "error": null
+    },
+    {
+      "id": "id-2",
+      "project": "api-backend",
+      "title": "Migrate to the new pricing API",
+      "state": "done",
+      "kind": null,
+      "text": "",
+      "since": 1797339700000,
+      "error": null
+    },
+    {
+      "id": "id-7",
+      "project": "quote-ui",
+      "title": "New quote component",
+      "state": "done",
+      "kind": null,
+      "text": "",
+      "since": 1797339340000,
+      "error": null
+    },
+    {
+      "id": "id-8",
+      "project": "infra",
+      "title": "Update CI",
+      "state": "done",
+      "kind": null,
+      "text": "",
+      "since": 1797338560000,
+      "error": "rate_limit"
+    },
+    {
+      "id": "id-3",
+      "project": "esp32-meter",
+      "title": "Firmware: session list",
+      "state": "background",
+      "kind": null,
+      "text": "Background: 2 agents, 1 command",
+      "since": 1797339960000,
+      "error": null
+    },
+    {
+      "id": "id-4",
+      "project": "docs",
+      "title": "Update the README",
+      "state": "sleeping",
+      "kind": null,
+      "text": "Next run at 15:45",
+      "since": 1797339520000,
+      "error": null
+    },
+    {
+      "id": "id-9",
+      "project": "mobile",
+      "title": "Checkout screen",
+      "state": "working",
+      "kind": null,
+      "text": "",
+      "since": 1797339820000,
+      "error": null
+    },
+    {
+      "id": "id-10",
+      "project": "analytics",
+      "title": "Quarterly sales report",
+      "state": "working",
+      "kind": null,
+      "text": "",
+      "since": 1797335500000,
+      "error": null
+    }
+  ],
+  "inactive": 0,
+  "counts": {
+    "waiting": 2,
+    "working": 4,
+    "done": 3
+  },
+  "alert": null,
+  "limits": {
+    "fiveHour": {
+      "pct": 74,
+      "resetsAt": 1797343900000
+    },
+    "sevenDay": {
+      "pct": 22,
+      "resetsAt": 1797599200000
+    },
+    "updatedAt": 1797339970000
+  },
+  "last": null
+}

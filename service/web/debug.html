@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-version="__VERSION__">
+<head>
+<meta charset="utf-8">
+<title>Claude Monitor — debug</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/inter-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-700-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mono-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mono-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/monitor.css">
+<script type="module" src="/debug.js"></script>
+</head>
+<body class="debug">
+<div class="debug-screen"><div id="screen"></div></div>
+<div class="debug-side">
+  <h2><span>Log</span><a href="/">Full-window view</a></h2>
+  <div class="debug-log" id="log"></div>
+  <details><summary>State (JSON)</summary><pre id="raw"></pre></details>
+</div>
+<script type="application/json" id="initial-view">__INITIAL_VIEW__</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Factory firmware backup and the Python virtual environment
+backup/
+.venv/
+
+# Builds and downloaded components
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig.old
+sim/build/
+service/node_modules/
+
+# Local settings and secrets
+.claude/settings.local.json
+secrets/
+*.local.*
+.env
+
+# Intermediate tool files
+.cache/

@@ -1,0 +1,18 @@
+{
+  "name": "claude-monitor-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Claude Code session monitor service: takes hook and status line events and serves the screen state",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.347",
+    "ws": "^8.23.2"
+  }
+}

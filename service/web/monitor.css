@@ -1,0 +1,168 @@
+/* The 480×320 monitor screen: sizes and colors as in the firmware (firmware/components/ui/ui.c). */
+
+@font-face { font-family: "CM Inter"; font-weight: 500; font-display: block; src: url("/fonts/inter-500.woff2") format("woff2"); }
+@font-face { font-family: "CM Inter"; font-weight: 600; font-display: block; src: url("/fonts/inter-600.woff2") format("woff2"); }
+@font-face { font-family: "CM Inter"; font-weight: 700; font-display: block; src: url("/fonts/inter-700.woff2") format("woff2"); }
+@font-face { font-family: "CM Inter Display"; font-weight: 700; font-display: block; src: url("/fonts/inter-700-display.woff2") format("woff2"); }
+@font-face { font-family: "CM Mono"; font-weight: 500; font-display: block; src: url("/fonts/mono-500.woff2") format("woff2"); }
+@font-face { font-family: "CM Mono"; font-weight: 700; font-display: block; src: url("/fonts/mono-700.woff2") format("woff2"); }
+
+.screen {
+  --bg: #0B0D10; --text: #E8ECF1; --muted: #8B95A1; --track: #1E242B;
+  --blue: #5AA9FF; --amber: #FFB020; --green: #34C77B; --red: #FF5A5F; --red-text: #FF8A8E;
+  --row: #13171C; --row-wait: #2B2209; --sub-wait: #B3A77E;
+  --foot-line: #161B21; --foot-text: #7D8793; --strip: #0F1216; --spin-track: #22303F; --clock: #C9D1DA;
+  --inter: "CM Inter", Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --display: "CM Inter Display", "CM Inter", Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --mono: "CM Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  position: relative;
+  width: 480px;
+  height: 320px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--inter);
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+.screen *, .screen *::before, .screen *::after { box-sizing: border-box; }
+.screen .name, .screen .sub, .alert-project, .alert-title, .limit-name {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.content { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+/* Startup and "no connection" screens before the first state */
+.status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.status-title { font: 700 32px/39px var(--display); }
+.status-text { font: 600 17px/21px var(--inter); color: var(--muted); }
+.status-detail { font: 500 15px/18px var(--inter); color: var(--muted); }
+
+/* Limits */
+.limits { display: flex; flex-direction: column; gap: 4px; flex: none; padding: 8px 12px 6px; }
+.limit { display: flex; align-items: center; gap: 8px; height: 26px; }
+.limit-name { width: 40px; flex: none; font: 600 15px/18px var(--inter); color: var(--muted); }
+.bar { flex: 1 1 0; min-width: 0; height: 12px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 6px; }
+.limit-value { width: 62px; flex: none; text-align: right; font: 700 20px/26px var(--mono); }
+.limit-value.stale { color: var(--muted); }
+.limit-value.exhausted { color: var(--red); }
+.limit-reset { width: 140px; flex: none; text-align: right; white-space: nowrap; font: 500 15px/18px var(--inter); color: var(--muted); }
+/* The reset label of an exhausted limit takes the width it needs: the bar shrinks to make room */
+.limit-reset.exhausted { width: auto; font-weight: 600; color: var(--red); }
+
+.separator { height: 1px; flex: none; background: var(--track); }
+
+/* Session cards and rows */
+.body { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-height: 0; padding: 5px 8px 0; }
+.body.compact { gap: 2px; padding-top: 4px; }
+.card { display: flex; align-items: center; gap: 10px; height: 51px; flex: none; padding: 0 10px; border-radius: 8px; background: var(--row); }
+.card .middle { display: flex; flex-direction: column; gap: 1px; flex: 1 1 0; min-width: 0; }
+.card .name { font: 600 20px/24px var(--inter); }
+.card .sub { font: 500 15px/18px var(--inter); color: var(--muted); }
+.card .ago { flex: none; white-space: nowrap; font: 500 14px/17px var(--mono); color: var(--muted); }
+.row { display: flex; align-items: center; gap: 8px; height: 30px; flex: none; padding: 0 8px; border-radius: 6px; background: var(--row); }
+.row .name { flex: none; max-width: 150px; font: 600 17px/21px var(--inter); }
+.row .sub { flex: 1 1 10px; min-width: 0; font: 500 14px/17px var(--inter); color: var(--muted); }
+.row .ago { flex: none; width: 48px; text-align: right; white-space: nowrap; font: 500 13px/16px var(--mono); color: var(--muted); }
+.card.waiting, .row.waiting { background: var(--row-wait); }
+.card.waiting .sub, .card.waiting .ago, .row.waiting .sub, .row.waiting .ago { color: var(--sub-wait); }
+
+/* Status icons */
+.icon { position: relative; flex: none; display: block; }
+.icon svg { display: block; fill: none; stroke-width: 2; }
+.icon .track { stroke: var(--spin-track); }
+.icon .arc { stroke: var(--blue); stroke-linecap: round; }
+.icon .ring, .icon .mark { stroke: currentColor; }
+.icon .mark { stroke-linecap: round; stroke-linejoin: round; }
+.icon b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 13px/1 var(--inter); }
+.row .icon b { font-size: 12px; }
+.icon.waiting { color: var(--amber); }
+.icon.done { color: var(--green); }
+.icon.sleeping { color: var(--blue); }
+.icon.error { color: var(--red); }
+
+/* Counters above the rows */
+.counts { display: flex; align-items: center; gap: 14px; height: 26px; flex: none; padding: 0 12px; background: var(--strip); border-top: 1px solid var(--track); border-bottom: 1px solid var(--track); }
+.count { display: flex; align-items: center; gap: 5px; white-space: nowrap; font: 600 14px/17px var(--inter); }
+.count i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.count.waiting { color: var(--amber); }
+.count.done { color: var(--green); }
+.count.working { color: var(--blue); }
+.counts .below { margin-left: auto; white-space: nowrap; font: 500 14px/17px var(--inter); color: var(--muted); }
+
+/* Footer */
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 24px; flex: none; padding: 0 12px; border-top: 1px solid var(--foot-line); }
+.foot-left { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; font: 500 14px/17px var(--inter); color: var(--foot-text); }
+.foot-left .link-icon { display: none; }
+.foot-left.lost { color: var(--amber); }
+.foot-left.lost .link-icon { display: block; }
+.link-icon svg { display: block; }
+.foot-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.dots { display: flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: #3A434E; }
+.dots i.on { background: var(--text); }
+.foot-clock { white-space: nowrap; font: 500 14px/17px var(--mono); color: var(--foot-text); }
+
+/* No sessions: limit rings */
+.empty-top { display: flex; align-items: center; justify-content: space-between; height: 34px; flex: none; padding: 0 14px; }
+.empty-title { font: 600 15px/18px var(--inter); color: var(--muted); }
+.empty-clock { font: 500 14px/17px var(--mono); color: var(--clock); }
+.rings { display: flex; align-items: center; justify-content: space-evenly; flex: 1 1 0; min-height: 0; }
+.ring { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ring-holder { position: relative; width: 140px; height: 140px; }
+.ring-holder svg { position: absolute; inset: 0; fill: none; stroke-width: 12; }
+.ring-holder .track { stroke: var(--track); }
+.ring-holder .value { stroke-linecap: round; }
+.ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring-value { font: 700 34px/41px var(--mono); }
+.ring-value.stale { color: var(--muted); }
+.ring-caption { font: 500 14px/17px var(--inter); color: var(--muted); }
+.ring-reset { font: 500 15px/18px var(--inter); color: var(--muted); }
+.ring-reset.high { color: var(--red-text); }
+.empty-bottom { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; padding-bottom: 10px; }
+.empty-none { font: 600 17px/21px var(--inter); }
+.empty-last { font: 500 14px/17px var(--inter); color: var(--muted); }
+
+/* The overlay on top of everything: NEEDS INPUT, DONE, ERROR */
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 6, 8, 0.667); cursor: pointer; }
+.overlay.waiting { --c: var(--amber); --on: #1A1200; --on2: #4A3A00; --line: rgba(26, 18, 0, 0.22); }
+.overlay.done { --c: var(--green); --on: #04220F; --on2: #0D4A26; --line: rgba(4, 34, 15, 0.22); }
+.overlay.error { --c: var(--red); --on: #2B0607; --on2: #5E1517; --line: rgba(43, 6, 7, 0.22); }
+.overlay .frame { position: absolute; inset: 0; border: 4px solid var(--c); animation: cm-pulse 700ms linear infinite alternate; pointer-events: none; }
+@keyframes cm-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+.alert-card { position: relative; display: flex; flex-direction: column; gap: 4px; width: 436px; padding: 14px 18px 12px; border-radius: 14px; background: var(--c); color: var(--on); }
+.alert-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.alert-kind { font: 700 13px/16px var(--inter); letter-spacing: 1px; }
+.alert-ago { white-space: nowrap; font: 500 14px/17px var(--mono); }
+.alert-project { font: 700 32px/39px var(--display); }
+.alert-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font: 600 20px/24px var(--inter); }
+.alert-title { font: 500 15px/18px var(--inter); color: var(--on2); }
+.alert-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line); white-space: nowrap; font: 600 14px/17px var(--inter); color: var(--on2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay .frame { animation: none; }
+}
+
+/* --- Monitor page: the screen fills the window ------------------------------- */
+
+html, body { height: 100%; margin: 0; }
+body { background: #050608; color: #E8ECF1; font: 14px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+body.monitor { display: flex; flex-direction: column; overflow: hidden; }
+.stage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.stage .screen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(var(--k, 1)); }
+.banner { display: flex; align-items: center; justify-content: center; gap: 12px; flex: none; padding: 8px 12px; background: #1A1D22; color: #C9D1DA; }
+.banner[hidden] { display: none; }
+.banner button { font: inherit; font-weight: 600; padding: 4px 12px; border: 0; border-radius: 6px; background: #FFB020; color: #1A1200; cursor: pointer; }
+
+/* --- Debug page: the screen, the log and the state -------------------------- */
+
+body.debug { display: flex; gap: 24px; padding: 24px; box-sizing: border-box; }
+.debug-screen { flex: none; width: 720px; height: 480px; }
+.debug-screen .screen { transform: scale(1.5); transform-origin: top left; outline: 12px solid #1A1D22; border-radius: 2px; }
+.debug-side { flex: 1; min-width: 360px; display: flex; flex-direction: column; gap: 8px; }
+.debug-side h2 { margin: 0; font-size: 14px; color: #8B95A1; display: flex; justify-content: space-between; }
+.debug-side a { color: #5AA9FF; font-weight: 400; }
+.debug-log { font: 12px/1.45 ui-monospace, "JetBrains Mono", monospace; background: #0D1014; border-radius: 6px; padding: 8px; height: 420px; overflow: auto; white-space: pre-wrap; }
+.debug-side details pre { font: 11px/1.4 ui-monospace, "JetBrains Mono", monospace; background: #0D1014; padding: 8px; border-radius: 6px; overflow: auto; max-height: 360px; }

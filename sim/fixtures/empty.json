@@ -1,0 +1,1 @@
+{"t": "view", "tz": 120, "now": 1797340000000, "host": "dev-pc", "sessions": [], "inactive": 0, "counts": {"waiting": 0, "working": 0, "done": 0}, "alert": null, "limits": {"fiveHour": {"pct": 91, "resetsAt": 1797342280000}, "sevenDay": {"pct": 76, "resetsAt": 1797512800000}, "updatedAt": 1797339880000}, "last": {"project": "frontend", "title": "", "at": 1797339280000}}

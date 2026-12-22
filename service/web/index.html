@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-version="__VERSION__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Monitor</title>
+<meta name="theme-color" content="#0B0D10">
+<link rel="icon" id="favicon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/fonts/inter-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-700-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mono-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mono-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/monitor.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body class="monitor">
+<div class="banner" id="banner" hidden>
+  <span>Turn on notifications to know when Claude needs input or finishes a turn, even while this window is hidden.</span>
+  <button type="button">Turn on</button>
+</div>
+<main class="stage" id="stage"><div id="screen"></div></main>
+<script type="application/json" id="initial-view">__INITIAL_VIEW__</script>
+</body>
+</html>
