@@ -119,7 +119,7 @@ If the computer is a server that you reach over SSH, for example from VS Code wi
 
 ## The screen
 
-- The normal view shows two limit bars (5-hour and weekly), cards for the sessions, and a footer with the connection status, the number of sessions, and the time.
+- The normal view shows a bar for each limit (5-hour and weekly, plus the weekly Fable limit if your plan has one), cards for the sessions, and a footer with the connection status, the number of sessions, and the time.
 - When Claude needs input (a permission request, a question, or a plan to approve), an overlay with a yellow frame appears on top. It shows the project, the command or the header of the question, and how many other sessions are waiting. A tap hides the overlay; if nobody answers, it comes back after 5 minutes. If you answer at the computer, the overlay closes by itself.
 - When a session finishes its turn, a large green DONE overlay appears, or a red ERROR overlay if an API error ended the turn. It stays until you tap it or send a new prompt in that session, and the backlight stays on until then. In the list, a finished session stays for 30 minutes and then counts as inactive.
 - If the turn has ended but the session is still waiting for background agents or commands, it keeps the working icon and shows a label such as "Background agent: …". If it is waiting for a timer (`/loop`, scheduled tasks), it shows a clock icon and a label such as "Wakes up at 14:37". In neither case does DONE appear, because the session continues on its own.
@@ -145,7 +145,9 @@ The page opens only on the computer that runs the service, because the service a
 
 ## Limits
 
-The service reads the plan usage limits from the Claude Code status line. The VS Code extension does not run the status line, so if the limits have not been updated for 4 minutes, the service asks Claude Code for them through the Agent SDK (the `/usage` report). This does not call the model and uses no tokens. The SDK method is experimental; to turn this source off, add `"usageFallback": false` to `~/.config/claude-monitor/config.json`.
+The service reads the 5-hour and weekly limits from the Claude Code status line. The VS Code extension does not run the status line, so if these limits have not been updated for 4 minutes, the service takes them from the `/usage` report, which it requests from Claude Code through the Agent SDK. The weekly Fable limit appears only in that report, so the service requests the report every 4 minutes even while the status line is active. The request does not call the model and uses no tokens.
+
+The SDK method is experimental. To turn this source off, add `"usageFallback": false` to `~/.config/claude-monitor/config.json`; without the report, the service cannot get the Fable limit.
 
 ## Troubleshooting
 

@@ -51,6 +51,10 @@
 .limit-reset { width: 140px; flex: none; text-align: right; white-space: nowrap; font: 500 15px/18px var(--inter); color: var(--muted); }
 /* The reset label of an exhausted limit takes the width it needs: the bar shrinks to make room */
 .limit-reset.exhausted { width: auto; font-weight: 600; color: var(--red); }
+/* With a Fable limit, there are three rows: they are closer together so that the sessions below still fit */
+.limits.tight { gap: 2px; padding: 5px 12px 3px; }
+.limits.tight .limit { height: 20px; }
+.limits.tight .limit-name { width: 44px; }
 
 .separator { height: 1px; flex: none; background: var(--track); }
 

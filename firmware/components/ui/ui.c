@@ -85,8 +85,7 @@ static int64_t link_now;
 
 static char dismissed_id[MODEL_ID_LEN];
 static int64_t dismissed_at;
-static bool five_hour_reset_passed;
-static bool seven_day_reset_passed;
+static unsigned resets_shown;    // resets_passed() when the screen was built
 
 // --- Time ------------------------------------------------------------------
 
@@ -301,9 +300,22 @@ static int limit_pct(const limit_t *l)
     return l->pct;
 }
 
-static bool limits_stale(void)
+static bool limit_stale(const limit_t *l)
 {
-    return view.has_limits && now_ms() - view.limits_updated > STALE_LIMITS_MS;
+    return view.has_limits && now_ms() - l->updated > STALE_LIMITS_MS;
+}
+
+/** Which limit windows have already reset, one bit each; when this changes, the screen needs a rebuild. */
+static unsigned resets_passed(void)
+{
+    const limit_t *limits[] = { &view.five_hour, &view.seven_day, &view.fable };
+    unsigned bits = 0;
+    for (unsigned i = 0; i < sizeof(limits) / sizeof(limits[0]); i++) {
+        if (limits[i]->resets_at && limits[i]->resets_at <= now_ms()) {
+            bits |= 1u << i;
+        }
+    }
+    return bits;
 }
 
 // --- Status icons ----------------------------------------------------------
@@ -369,11 +381,12 @@ static const char *subtitle(const session_t *s)
 
 static void limit_row(lv_obj_t *parent, const char *name, const limit_t *l, bool weekly)
 {
+    bool tight = view.fable.known; // three rows, see limits_header
     lv_obj_t *r = row(parent, 8);
-    lv_obj_set_size(r, LV_PCT(100), 26);
+    lv_obj_set_size(r, LV_PCT(100), tight ? 20 : 26);
 
     lv_obj_t *label = text(r, &inter_600_15, C_MUTED, name);
-    lv_obj_set_width(label, 40);
+    lv_obj_set_width(label, tight ? 44 : 40);
 
     int pct = l->known ? limit_pct(l) : 0;
     lv_obj_t *bar = lv_bar_create(r);
@@ -397,8 +410,9 @@ static void limit_row(lv_obj_t *parent, const char *name, const limit_t *l, bool
         snprintf(buf, sizeof(buf), "—");
     }
     // Limit exhausted: Claude is blocked until the reset, so the reset time matters most.
-    bool exhausted = l->known && pct >= 100 && !limits_stale();
-    lv_obj_t *value = text(r, &mono_700_20, exhausted ? C_RED : limits_stale() ? C_MUTED : C_TEXT, buf);
+    bool stale = limit_stale(l);
+    bool exhausted = l->known && pct >= 100 && !stale;
+    lv_obj_t *value = text(r, &mono_700_20, exhausted ? C_RED : stale ? C_MUTED : C_TEXT, buf);
     lv_obj_set_width(value, 62);
     lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
 
@@ -414,13 +428,19 @@ static void limit_row(lv_obj_t *parent, const char *name, const limit_t *l, bool
 static void limits_header(lv_obj_t *parent)
 {
     static const limit_t unknown = { 0 };
-    lv_obj_t *c = column(parent, 4);
+    // With a Fable limit, there are three rows. They are closer together so that four cards or
+    // six compact rows still fit below.
+    bool tight = view.fable.known;
+    lv_obj_t *c = column(parent, tight ? 2 : 4);
     lv_obj_set_width(c, LV_PCT(100));
-    lv_obj_set_style_pad_top(c, 8, 0);
-    lv_obj_set_style_pad_bottom(c, 6, 0);
+    lv_obj_set_style_pad_top(c, tight ? 5 : 8, 0);
+    lv_obj_set_style_pad_bottom(c, tight ? 3 : 6, 0);
     lv_obj_set_style_pad_hor(c, 12, 0);
     limit_row(c, "5h", view.has_limits ? &view.five_hour : &unknown, false);
     limit_row(c, "7d", view.has_limits ? &view.seven_day : &unknown, true);
+    if (view.fable.known) {
+        limit_row(c, "Fable", &view.fable, true);
+    }
 }
 
 static void link_text(char *buf, size_t size)
@@ -616,7 +636,7 @@ static void ring(lv_obj_t *parent, const limit_t *l, const char *caption, bool c
     } else {
         snprintf(buf, sizeof(buf), "—");
     }
-    text(center, &mono_700_34, limits_stale() ? C_MUTED : C_TEXT, buf);
+    text(center, &mono_700_34, limit_stale(l) ? C_MUTED : C_TEXT, buf);
     text(center, &inter_500_14, C_MUTED, caption);
 
     lv_obj_t *reset = text(col, &inter_500_15, pct >= 90 ? C_RED_TEXT : C_MUTED, l->known ? "" : "no data");
@@ -650,6 +670,9 @@ static void build_empty(void)
     lv_obj_set_flex_align(rings, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     ring(rings, view.has_limits ? &view.five_hour : &unknown, "5 hours", true);
     ring(rings, view.has_limits ? &view.seven_day : &unknown, "7 days", false);
+    if (view.fable.known) {
+        ring(rings, &view.fable, "Fable", false);
+    }
 
     lv_obj_t *bottom = column(content, 2);
     lv_obj_set_width(bottom, LV_PCT(100));
@@ -891,8 +914,7 @@ static void rebuild(void)
     lv_obj_move_background(content);
     build_overlay();
 
-    five_hour_reset_passed = view.five_hour.resets_at && view.five_hour.resets_at <= now_ms();
-    seven_day_reset_passed = view.seven_day.resets_at && view.seven_day.resets_at <= now_ms();
+    resets_shown = resets_passed();
 }
 
 static void info_clicked(lv_event_t *e)
@@ -996,9 +1018,7 @@ void ui_tick(void)
     if (!have_view) {
         return;
     }
-    bool five = view.five_hour.resets_at && view.five_hour.resets_at <= now_ms();
-    bool seven = view.seven_day.resets_at && view.seven_day.resets_at <= now_ms();
-    if (five != five_hour_reset_passed || seven != seven_day_reset_passed) {
+    if (resets_passed() != resets_shown) {
         rebuild();
         return;
     }
@@ -1037,7 +1057,7 @@ static int describe_limit(char *buf, size_t size, const char *name, const limit_
     }
     int pct = limit_pct(l);
     uint32_t color = limit_color(pct);
-    const char *mark = limits_stale() ? ", stale" : pct >= 100 ? ", exhausted" : "";
+    const char *mark = limit_stale(l) ? ", stale" : pct >= 100 ? ", exhausted" : "";
     return snprintf(buf, size, "%s %d%% %s%s", name, pct,
                     color == C_RED ? "red" : color == C_AMBER ? "yellow" : "blue", mark);
 }
@@ -1064,6 +1084,9 @@ void ui_describe(char *buf, size_t size)
     if (have_view) {
         n += (size_t)describe_limit(buf + LV_MIN(n, size), size - LV_MIN(n, size), "; limits: 5h", &view.five_hour);
         n += (size_t)describe_limit(buf + LV_MIN(n, size), size - LV_MIN(n, size), ", 7d", &view.seven_day);
+        if (view.fable.known) {
+            n += (size_t)describe_limit(buf + LV_MIN(n, size), size - LV_MIN(n, size), ", Fable", &view.fable);
+        }
     }
     char link[64];
     link_text(link, sizeof(link));

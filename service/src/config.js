@@ -20,9 +20,9 @@ const DEFAULTS = {
   serialPort: '',
   agentsPollMs: 10_000,
   claudeBin: 'claude',
-  /** Fallback source of limits: the /usage report through the Agent SDK, when the status line is silent. */
+  /** The /usage report through the Agent SDK: the Fable limit, and the other limits when the status line is silent. */
   usageFallback: true,
-  /** Ask /usage when the limits have not been updated for this long. */
+  /** Ask for the report when the other limits have not been updated for this long, and at least this often for the Fable limit. */
   usageStaleMs: 4 * 60_000,
   usageCheckMs: 60_000,
 };

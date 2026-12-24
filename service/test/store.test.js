@@ -376,3 +376,48 @@ test('limits from the /usage report when the status line is silent', () => {
   store.applyUsage({ five_hour: null, seven_day: null });
   assert.equal(store.view().limits?.sevenDay?.pct, 11, 'an empty report does not erase known limits');
 });
+
+/** A `model_scoped` entry from the /usage report. @param {number} utilization */
+const fableEntry = (utilization) => ({ display_name: 'Fable', utilization, utilization_precise: utilization - 0.1, resets_at: '2026-12-21T21:00:00+00:00' });
+
+test('the Fable limit comes from the /usage report, and status line updates keep it', () => {
+  const { clock, store } = setup();
+  store.applyUsage({
+    five_hour: { utilization: 20, resets_at: '2026-12-16T18:00:00+00:00' },
+    seven_day: { utilization: 54, resets_at: '2026-12-21T21:00:00+00:00' },
+    model_scoped: [{ display_name: 'Opus', utilization: 5, resets_at: null }, fableEntry(36)],
+  });
+  const fable = { pct: 36, resetsAt: Date.parse('2026-12-21T21:00:00Z'), updatedAt: clock.t };
+  assert.deepEqual(store.view().limits?.fable, fable);
+  assert.equal(store.statusText(), '5h 20% · 7d 54% · Fable 36%');
+  clock.t += MIN;
+  store.applyStatusline({ session_id: 'x', rate_limits: { seven_day: { used_percentage: 55, resets_at: 1_800_500_000 } } });
+  assert.equal(store.view().limits?.updatedAt, clock.t);
+  assert.deepEqual(store.view().limits?.fable, fable, 'with the time of the report, not of the status line');
+});
+
+test('while the status line is active, the /usage report updates only the Fable limit', () => {
+  const { store } = setup();
+  store.applyStatusline({
+    session_id: 'x',
+    rate_limits: { five_hour: { used_percentage: 58.4, resets_at: 1_800_000_000 }, seven_day: { used_percentage: 17, resets_at: 1_800_500_000 } },
+  });
+  store.applyUsage({ five_hour: null, seven_day: { utilization: 18, resets_at: null }, model_scoped: [fableEntry(36)] }, { fableOnly: true });
+  const { limits } = store.view();
+  assert.equal(limits?.fiveHour?.pct, 58.4, 'the report can lack the 5-hour window');
+  assert.equal(limits?.sevenDay?.pct, 17);
+  assert.equal(limits?.source, 'statusline');
+  assert.equal(limits?.fable?.pct, 36);
+});
+
+test('the Fable limit goes away only when the report lists the per-model limits without it', () => {
+  const { store } = setup();
+  const seven_day = { utilization: 54, resets_at: null };
+  store.applyUsage({ seven_day });
+  assert.equal(store.view().limits?.fable, null);
+  store.applyUsage({ seven_day, model_scoped: [fableEntry(36)] });
+  store.applyUsage({ seven_day });
+  assert.equal(store.view().limits?.fable?.pct, 36, 'no list means that nothing is known about it right now');
+  store.applyUsage({ seven_day, model_scoped: [] });
+  assert.equal(store.view().limits?.fable, null);
+});

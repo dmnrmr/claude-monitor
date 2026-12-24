@@ -47,6 +47,7 @@
 
 - The main source is the status line (`rate_limits`). The VS Code extension does not run it, so there is a fallback: the `get_usage` control request through the TypeScript Agent SDK (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`; the SDK is pinned to 0.3.347). The service runs the installed `claude` without saving the session or loading any settings, and therefore without hooks; the model is never called.
 - The response can lack the 5-hour window. The 5h row then shows "no data".
+- The weekly Fable limit is not in the status line. It comes only in the `get_usage` response, where `rate_limits.model_scoped` (see `SDKControlGetUsageResponse` in the SDK's `sdk.d.ts`) lists the weekly limits of individual models, each with a `display_name` from the server (`Fable`). While the status line is active, the service still sends the request every 4 minutes, but takes only the Fable limit from the response. The Fable limit has its own update time, `limits.fable.updatedAt`, because it can go stale while the other two are up to date.
 - Install the dependencies with `npm ci --omit=optional`; otherwise, the SDK installs its own copy of Claude Code, about 200 MB.
 
 ## Claude Code sessions

@@ -1,8 +1,8 @@
-// Fallback source of limits: the /usage report through the TypeScript Agent SDK.
-// The main source is the status line, but the VS Code extension does not run it. When the
-// limits have not been updated for a while, ask Claude Code with the get_usage control
-// request: it goes to the claude.ai usage service, not to the model, and uses no tokens. The
-// SDK method is experimental; if it disappears or breaks, the limits simply stay unknown.
+// Limits from the /usage report through the TypeScript Agent SDK.
+// The main source is the status line, but the VS Code extension does not run it, and the Fable
+// limit is only in the report. So ask Claude Code with the get_usage control request: it goes to
+// the claude.ai usage service, not to the model, and uses no tokens. The SDK method is
+// experimental; if it disappears or breaks, the limits simply stay unknown.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -14,23 +14,29 @@ import path from 'node:path';
  *   cwd: string,
  *   staleMs: number,
  *   checkMs: number,
+ *   loadSdk?: () => Promise<any>,
  * }} options
  */
-export function startUsagePoll({ store, logs, claudeBin, cwd, staleMs, checkMs }) {
+export function startUsagePoll({ store, logs, claudeBin, cwd, staleMs, checkMs, loadSdk = () => import('@anthropic-ai/claude-agent-sdk') }) {
   let running = false;
+  let lastPoll = 0;
   let lastError = '';
   /** @type {Promise<any> | null} */
   let sdk = null;
 
   const poll = async () => {
-    if (running || store.now() - (store.limits?.updatedAt ?? 0) < staleMs) return;
+    const now = store.now();
+    const silent = now - (store.limits?.updatedAt ?? 0) >= staleMs;
+    // While the status line keeps the other limits up to date, only the Fable limit needs the report.
+    if (running || (!silent && now - lastPoll < staleMs)) return;
     running = true;
+    lastPoll = now;
     try {
-      sdk ??= import('@anthropic-ai/claude-agent-sdk');
+      sdk ??= loadSdk();
       const { query } = await sdk;
       const report = await requestUsage(query, resolveBin(claudeBin), cwd);
       if (!report?.rate_limits_available) throw new Error('no plan usage limits: signed in with an API key or without the required access');
-      store.applyUsage(report.rate_limits);
+      store.applyUsage(report.rate_limits, { fableOnly: !silent });
       if (lastError) logs.write('limits from /usage are arriving again');
       lastError = '';
     } catch (error) {

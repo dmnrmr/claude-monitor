@@ -23,7 +23,11 @@ const IDLE_POLLS = 2; // Claude has finished if `claude agents` reports idle thi
  *   turnOver: boolean, background: string, waitingAgent: string | null
  * }} Session
  * @typedef {{ pct: number, resetsAt: number | null }} LimitWindow
- * @typedef {{ fiveHour: LimitWindow | null, sevenDay: LimitWindow | null, updatedAt: number, source?: 'statusline' | 'usage' }} Limits
+ * @typedef {LimitWindow & { updatedAt: number }} FableWindow with its own update time, because only the /usage report has this limit
+ * @typedef {{
+ *   fiveHour: LimitWindow | null, sevenDay: LimitWindow | null, fable?: FableWindow | null,
+ *   updatedAt: number, source?: 'statusline' | 'usage'
+ * }} Limits
  * @typedef {{ project: string, title: string, at: number }} LastSession
  */
 
@@ -121,6 +125,17 @@ function usageWindow(w) {
   if (!w || typeof w.utilization !== 'number' || !Number.isFinite(w.utilization)) return null;
   const resetsAt = typeof w.resets_at === 'string' && !Number.isNaN(Date.parse(w.resets_at)) ? Date.parse(w.resets_at) : null;
   return { pct: Math.min(100, Math.max(0, w.utilization)), resetsAt };
+}
+
+/**
+ * The weekly Fable limit from the /usage report: `model_scoped` lists the per-model weekly limits,
+ * each under the label that the server gives the model.
+ * @param {any[]} modelScoped @param {number} now
+ * @returns {FableWindow | null} null if the plan has no such limit
+ */
+function fableWindow(modelScoped, now) {
+  const w = usageWindow(modelScoped.find((m) => /^fable\b/i.test(String(m?.display_name ?? ''))));
+  return w && { ...w, updatedAt: now };
 }
 
 /** @param {unknown} waitingFor @returns {WaitKind} */
@@ -283,21 +298,27 @@ export class Store extends EventEmitter {
     if (rl && typeof rl === 'object') {
       const fiveHour = limitWindow(rl.five_hour);
       const sevenDay = limitWindow(rl.seven_day);
-      if (fiveHour || sevenDay) this.limits = { fiveHour, sevenDay, updatedAt: now, source: 'statusline' };
+      // The status line does not report the Fable limit: keep the one from the last /usage report.
+      if (fiveHour || sevenDay) this.limits = { fiveHour, sevenDay, fable: this.limits?.fable ?? null, updatedAt: now, source: 'statusline' };
     }
     this.#changed();
   }
 
   /**
-   * Plan usage limits from the /usage report: the fallback source when the status line is silent.
+   * Plan usage limits from the /usage report: the only source of the Fable limit, and the
+   * fallback source of the 5-hour and weekly limits when the status line is silent.
    * @param {any} rateLimits the `rate_limits` field of the SDK response
+   * @param {{ fableOnly?: boolean }} [options] fableOnly: the status line is active, so take only the Fable limit
    */
-  applyUsage(rateLimits) {
+  applyUsage(rateLimits, { fableOnly = false } = {}) {
     if (!rateLimits || typeof rateLimits !== 'object') return;
+    const now = this.now();
+    // If `model_scoped` is missing, Claude Code has no data on the per-model limits right now: keep the last value.
+    const fable = Array.isArray(rateLimits.model_scoped) ? fableWindow(rateLimits.model_scoped, now) : this.limits?.fable ?? null;
     const fiveHour = usageWindow(rateLimits.five_hour);
     const sevenDay = usageWindow(rateLimits.seven_day);
-    if (!fiveHour && !sevenDay) return;
-    this.limits = { fiveHour, sevenDay, updatedAt: this.now(), source: 'usage' };
+    if (fableOnly && this.limits) this.limits = { ...this.limits, fable };
+    else if (fiveHour || sevenDay) this.limits = { fiveHour, sevenDay, fable, updatedAt: now, source: 'usage' };
     this.#changed();
   }
 
@@ -369,6 +390,7 @@ export class Store extends EventEmitter {
     const parts = [];
     if (l.fiveHour) parts.push(`5h ${Math.round(l.fiveHour.pct)}%`);
     if (l.sevenDay) parts.push(`7d ${Math.round(l.sevenDay.pct)}%`);
+    if (l.fable) parts.push(`Fable ${Math.round(l.fable.pct)}%`);
     return parts.join(' · ');
   }
 

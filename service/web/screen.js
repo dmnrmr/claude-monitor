@@ -237,22 +237,38 @@ export class Screen {
   #resetsKey() {
     const now = this.now();
     const limits = this.#view?.limits;
-    return ['fiveHour', 'sevenDay'].map((k) => (limits?.[k]?.resetsAt && limits[k].resetsAt <= now ? '1' : '0')).join('');
+    return ['fiveHour', 'sevenDay', 'fable'].map((k) => (limits?.[k]?.resetsAt && limits[k].resetsAt <= now ? '1' : '0')).join('');
+  }
+
+  /** Whether the plan has a Fable limit. If it does, the screen shows a third limit. */
+  #hasFable() {
+    return limitWindow(this.#view.limits?.fable) !== null;
+  }
+
+  /**
+   * Whether the data for a limit is out of date. The Fable limit comes from another source, so it
+   * has its own update time.
+   * @param {'fiveHour' | 'sevenDay' | 'fable'} key @param {number} now
+   */
+  #stale(key, now) {
+    const limits = this.#view.limits;
+    return limitsStale(key === 'fable' ? limits?.fable : limits, now);
   }
 
   /** @param {HTMLElement} parent */
   #limitsHeader(parent) {
-    const box = h('div', 'limits');
+    const fable = this.#hasFable();
+    const box = h('div', `limits${fable ? ' tight' : ''}`);
     box.append(this.#limitRow('5h', 'fiveHour', false), this.#limitRow('7d', 'sevenDay', true));
+    if (fable) box.append(this.#limitRow('Fable', 'fable', true));
     parent.append(box);
   }
 
-  /** @param {string} name @param {'fiveHour' | 'sevenDay'} key @param {boolean} weekly */
+  /** @param {string} name @param {'fiveHour' | 'sevenDay' | 'fable'} key @param {boolean} weekly */
   #limitRow(name, key, weekly) {
     const now = this.now();
-    const limits = this.#view.limits;
-    const w = limitWindow(limits?.[key]);
-    const stale = limitsStale(limits, now);
+    const w = limitWindow(this.#view.limits?.[key]);
+    const stale = this.#stale(key, now);
     const pct = w ? limitPct(w, now) : 0;
     // Limit exhausted: Claude is blocked until the reset, so the reset time matters most.
     const exhausted = Boolean(w) && pct >= 100 && !stale;
@@ -364,6 +380,7 @@ export class Screen {
     );
     const rings = h('div', 'rings');
     rings.append(this.#ring('fiveHour', '5 hours', true), this.#ring('sevenDay', '7 days', false));
+    if (this.#hasFable()) rings.append(this.#ring('fable', 'Fable', false));
     const bottom = h('div', 'empty-bottom');
     bottom.append(h('div', 'empty-none', 'No active sessions'));
     if (view.last) bottom.append(this.#bind(h('div', 'empty-last'), (t) => lastText(view.last, t)));
@@ -371,17 +388,16 @@ export class Screen {
     this.#footer(parent, 1);
   }
 
-  /** @param {'fiveHour' | 'sevenDay'} key @param {string} caption @param {boolean} countdown */
+  /** @param {'fiveHour' | 'sevenDay' | 'fable'} key @param {string} caption @param {boolean} countdown */
   #ring(key, caption, countdown) {
     const now = this.now();
-    const limits = this.#view.limits;
-    const w = limitWindow(limits?.[key]);
+    const w = limitWindow(this.#view.limits?.[key]);
     const pct = w ? limitPct(w, now) : 0;
     const box = h('div', 'ring');
     const holder = h('div', 'ring-holder');
     holder.innerHTML = ringSvg(pct, Boolean(w));
     const center = h('div', 'ring-center');
-    center.append(h('div', `ring-value${limitsStale(limits, now) ? ' stale' : ''}`, w ? `${pct}%` : '—'), h('div', 'ring-caption', caption));
+    center.append(h('div', `ring-value${this.#stale(key, now) ? ' stale' : ''}`, w ? `${pct}%` : '—'), h('div', 'ring-caption', caption));
     holder.append(center);
     const reset = h('div', `ring-reset${pct >= 90 ? ' high' : ''}`, w ? '' : 'no data');
     if (w) this.#bind(reset, (t) => resetText(w.resetsAt, countdown ? 'in' : 'day', t));

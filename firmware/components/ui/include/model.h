@@ -41,6 +41,7 @@ typedef struct {
     bool known;
     int pct;                    // 0–100
     int64_t resets_at;          // ms since the epoch; 0 if unknown
+    int64_t updated;            // when the service got this value, ms since the epoch
 } limit_t;
 
 typedef struct {
@@ -59,7 +60,8 @@ typedef struct {
     int notice_more;            // how many other sessions have an end-of-turn message nobody has dismissed
     bool has_limits;
     limit_t five_hour, seven_day;
-    int64_t limits_updated;
+    limit_t fable;              // the weekly Fable limit; not known if the plan has none
+    int64_t limits_updated;     // for five_hour and seven_day
     bool has_last;
     char last_project[MODEL_PROJECT_LEN];
     int64_t last_at;

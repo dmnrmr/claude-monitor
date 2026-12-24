@@ -75,9 +75,10 @@ static void parse_session(const cJSON *obj, session_t *s)
     s->error = cJSON_IsString(error) || cJSON_IsTrue(error);
 }
 
-static void parse_limit(const cJSON *obj, limit_t *limit)
+static void parse_limit(const cJSON *obj, int64_t updated, limit_t *limit)
 {
     memset(limit, 0, sizeof(*limit));
+    limit->updated = updated;
     if (!cJSON_IsObject(obj)) {
         return;
     }
@@ -146,9 +147,12 @@ bool model_parse_view(const cJSON *root, view_t *out)
     const cJSON *limits = cJSON_GetObjectItemCaseSensitive(root, "limits");
     if (cJSON_IsObject(limits)) {
         out->has_limits = true;
-        parse_limit(cJSON_GetObjectItemCaseSensitive(limits, "fiveHour"), &out->five_hour);
-        parse_limit(cJSON_GetObjectItemCaseSensitive(limits, "sevenDay"), &out->seven_day);
         out->limits_updated = time_field(limits, "updatedAt");
+        parse_limit(cJSON_GetObjectItemCaseSensitive(limits, "fiveHour"), out->limits_updated, &out->five_hour);
+        parse_limit(cJSON_GetObjectItemCaseSensitive(limits, "sevenDay"), out->limits_updated, &out->seven_day);
+        // The Fable limit comes from another source, so it has its own update time.
+        const cJSON *fable = cJSON_GetObjectItemCaseSensitive(limits, "fable");
+        parse_limit(fable, time_field(fable, "updatedAt"), &out->fable);
     }
 
     const cJSON *last = cJSON_GetObjectItemCaseSensitive(root, "last");
