@@ -121,27 +121,45 @@ export function linkText({ name, lost, lostAt, ever, inactive, now }) {
 /**
  * How the screen shows a session: the icon on the left.
  * @param {{ state: string, error?: unknown }} s
- * @returns {'working' | 'waiting' | 'done' | 'sleeping' | 'error'}
+ * @returns {'working' | 'waiting' | 'done' | 'background' | 'sleeping' | 'error'}
  */
 export function iconKind(s) {
   if (typeof s.error === 'string' || s.error === true) return 'error';
   if (s.state === 'waiting') return 'waiting';
   if (s.state === 'done') return 'done';
+  if (s.state === 'background') return 'background'; // the turn has ended, but something is still running
   if (s.state === 'sleeping') return 'sleeping';
-  return 'working'; // working and background: the turn or background agents are still running
+  return 'working';
 }
 
 /**
- * Which overlay the screen shows: "needs input" comes before an end-of-turn message.
+ * Which overlay the screen shows: "needs input" comes before an end-of-turn message. That message is
+ * "done" only if the session has finished; if it continues on its own, Claude has just replied.
  * hidden is the id of an overlay that was just dismissed with a click, before the service sent a new state.
  * @param {any} view @param {string} [hidden]
- * @returns {{ kind: 'waiting' | 'done' | 'error', session: any, more: number } | null}
+ * @returns {{ kind: 'waiting' | 'done' | 'replied' | 'error', session: any, more: number } | null}
  */
 export function overlayOf(view, hidden = '') {
   if (view?.alert && view.alert.id !== hidden) return { kind: 'waiting', session: view.alert, more: view.alert.more ?? 0 };
   if (view?.notice && view.notice.id !== hidden) {
     const error = typeof view.notice.error === 'string' || view.notice.error === true;
-    return { kind: error ? 'error' : 'done', session: view.notice, more: view.notice.more ?? 0 };
+    const kind = error ? 'error' : view.notice.state === 'done' ? 'done' : 'replied';
+    return { kind, session: view.notice, more: view.notice.more ?? 0 };
   }
   return null;
+}
+
+/**
+ * The lines of an overlay, the main one first: what needs an answer or how the turn ended, then the
+ * session title. In a reply, the title comes first, and what is still running comes second.
+ * @param {{ kind: string, session: { text?: string, title?: string } }} overlay
+ * @returns {string[]} up to two lines
+ */
+export function overlayLines({ kind, session: { text = '', title = '' } }) {
+  return (kind === 'replied' ? [title, text] : [text, title]).filter(Boolean);
+}
+
+/** "2 more waiting" or "1 more unread"; an empty string if there are none. @param {{ kind: string, more: number }} overlay */
+export function moreText({ kind, more }) {
+  return more > 0 ? `${more} more ${kind === 'waiting' ? 'waiting' : 'unread'}` : '';
 }

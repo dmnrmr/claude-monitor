@@ -3,7 +3,7 @@
 // A click works like a tap: it dismisses the overlay or flips pages.
 import {
   CARDS_MAX, ROWS_PER_PAGE, clockText, duration, footRight, iconKind, lastText, limitColor, limitPct,
-  limitWindow, limitsStale, limitsTitle, linkText, overlayOf, resetText,
+  limitWindow, limitsStale, limitsTitle, linkText, moreText, overlayLines, overlayOf, resetText,
 } from './format.js';
 
 /** How long an overlay dismissed with a click stays hidden while waiting for a new state from the service. */
@@ -14,7 +14,7 @@ const PULSE_MS = 1400;
 const COLORS = { blue: '#5AA9FF', amber: '#FFB020', red: '#FF5A5F' };
 const CHECK = { 22: '6.5,11.5 9.5,14.5 15.5,8.5', 16: '4.5,8.5 7,11 11.5,6' };
 const CLOCK = { 22: '11,6 11,11 14.5,11', 16: '8,4.5 8,8 10.5,8' }; // minute hand at 12, hour hand at 3
-const OVERLAY_TITLE = { waiting: 'NEEDS INPUT', done: 'DONE', error: 'ERROR' };
+const OVERLAY_TITLE = { waiting: 'NEEDS INPUT', done: 'DONE', replied: 'REPLIED', error: 'ERROR' };
 
 /**
  * @param {string} tag @param {string} [className] @param {string} [text]
@@ -33,8 +33,9 @@ function shortHost(host) {
 }
 
 /**
- * The session status icon: an arc means working, "?" needs input, a check mark done, a clock
- * waiting for a scheduled run, "!" an error.
+ * The session status icon: an arc means working, "?" needs input, a check mark done, a check mark
+ * inside the arc a finished turn with background work still running, a clock waiting for a
+ * scheduled run, "!" an error.
  * @param {ReturnType<typeof iconKind>} kind @param {16 | 22} size
  */
 function icon(kind, size) {
@@ -43,8 +44,9 @@ function icon(kind, size) {
   const r = c - 1;
   const svg = (/** @type {string} */ inner) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${inner}</svg>`;
-  if (kind === 'working') {
-    el.innerHTML = svg(`<circle class="track" cx="${c}" cy="${c}" r="${r}"/><path class="arc" d="M${c} ${c - r}A${r} ${r} 0 0 1 ${c + r} ${c}"/>`);
+  if (kind === 'working' || kind === 'background') {
+    const check = kind === 'background' ? `<polyline class="mark" points="${CHECK[size]}"/>` : '';
+    el.innerHTML = svg(`<circle class="track" cx="${c}" cy="${c}" r="${r}"/><path class="arc" d="M${c} ${c - r}A${r} ${r} 0 0 1 ${c + r} ${c}"/>${check}`);
   } else if (kind === 'done' || kind === 'sleeping') {
     const points = (kind === 'done' ? CHECK : CLOCK)[size];
     el.innerHTML = svg(`<circle class="ring" cx="${c}" cy="${c}" r="${r}"/><polyline class="mark" points="${points}"/>`);
@@ -112,7 +114,7 @@ export class Screen {
     return this.#view;
   }
 
-  /** The overlay on the screen now: NEEDS INPUT, DONE or ERROR. */
+  /** The overlay on the screen now: NEEDS INPUT, DONE, REPLIED or ERROR. */
   get overlay() {
     return this.#overlay;
   }
@@ -412,7 +414,7 @@ export class Screen {
     this.#overlay = o;
     this.#overlayEl = null;
     if (!o) return;
-    const { kind, session: a, more } = o;
+    const { kind, session: a } = o;
     const el = h('div', `overlay ${kind}`);
     const frame = h('div', 'frame');
     // Rebuilding the screen does not restart the pulse: the phase follows the shared clock.
@@ -426,16 +428,13 @@ export class Screen {
       this.#bind(h('span', 'alert-ago'), (t) => duration(t - a.since, kind === 'waiting' ? 'alert' : 'past')),
     );
     card.append(head, h('div', 'alert-project', a.project));
-    // The main line says what needs an answer or how the turn ended; without it, the session
-    // title takes its place.
-    const main = a.text || a.title;
+    const [main, second] = overlayLines(o);
     if (main) card.append(h('div', 'alert-text', main));
-    if (a.text && a.title) card.append(h('div', 'alert-title', a.title));
+    if (second) card.append(h('div', 'alert-title', second));
     const hint = h('div', 'alert-hint');
     hint.append(h('span', '', 'Click to dismiss'));
-    if (more > 0) {
-      hint.append(h('span', '', `${more} more ${kind === 'waiting' ? 'waiting' : 'done'}`));
-    }
+    const more = moreText(o);
+    if (more) hint.append(h('span', '', more));
     card.append(hint);
     el.append(frame, card);
     this.#root.append(el);

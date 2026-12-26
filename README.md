@@ -122,7 +122,8 @@ If the computer is a server that you reach over SSH, for example from VS Code wi
 - The normal view shows a bar for each limit (5-hour and weekly, plus the weekly Fable limit if your plan has one), cards for the sessions, and a footer with the connection status, the number of sessions, and the time.
 - When Claude needs input (a permission request, a question, or a plan to approve), an overlay with a yellow frame appears on top. It shows the project, the command or the header of the question, and how many other sessions are waiting. A tap hides the overlay; if nobody answers, it comes back after 5 minutes. If you answer at the computer, the overlay closes by itself.
 - When a session finishes its turn, a large green DONE overlay appears, or a red ERROR overlay if an API error ended the turn. It stays until you tap it or send a new prompt in that session, and the backlight stays on until then. In the list, a finished session stays for 30 minutes and then counts as inactive.
-- If the turn has ended but the session is still waiting for background agents or commands, it keeps the working icon and shows a label such as "Background agent: …". If it is waiting for a timer (`/loop`, scheduled tasks), it shows a clock icon and a label such as "Wakes up at 14:37". In neither case does DONE appear, because the session continues on its own.
+- If the turn has ended but background agents or commands are still running, the session shows the working icon with a check mark inside and a label such as "Background agent: …". If it is waiting for a timer (`/loop`, scheduled tasks), it shows a clock icon and a label such as "Wakes up at 14:37".
+- Such a session continues on its own, so DONE does not appear yet. If the turn answered your prompt, a green REPLIED overlay appears instead. It shows what the session is still waiting for and, like DONE, stays until you tap it or send a new prompt in that session. A turn that the session starts on its own, for example when a background command finishes, does not bring up REPLIED. Once nothing is running or scheduled anymore, DONE appears as usual.
 - With more than four sessions, the screen shows compact rows, one page at a time; a tap turns the page.
 - With no sessions, the screen shows the limits as rings and the most recent session. After 30 minutes without sessions, the backlight dims; a tap or a new event restores full brightness.
 - A long press opens a panel with board details: the firmware version, the network, the connection to the service, frame times, and free memory.
@@ -135,9 +136,9 @@ The page at <http://127.0.0.1:47821/> shows the same screen as the board, scaled
 
 Unlike the board, a browser window is usually covered by other windows, so the page uses three more ways to get your attention:
 
-- A system notification when Claude needs input or finishes a turn while the browser window is not in focus. The browser asks for permission after you click **Turn on** in the bar at the top of the page. On macOS, also allow notifications for the browser itself in System Settings → Notifications. When the overlay is dismissed or you answer at the computer, the notification disappears by itself.
+- A system notification when Claude needs input, replies, or finishes a turn while the browser window is not in focus. The browser asks for permission after you click **Turn on** in the bar at the top of the page. On macOS, also allow notifications for the browser itself in System Settings → Notifications. When the overlay is dismissed or you answer at the computer, the notification disappears by itself.
 - The tab title, for example "Needs input · frontend".
-- The color of the tab icon: yellow when Claude needs input, green when a turn is done, red after an error, and blue while sessions are working.
+- The color of the tab icon: yellow when Claude needs input, green when Claude has replied or finished, red after an error, and blue while sessions are working.
 
 The page works best in its own window without tabs: in Chrome, install it as an app (use the install icon in the address bar or the browser menu); in Safari, choose File → Add to Dock. Notifications arrive only while the page is open.
 

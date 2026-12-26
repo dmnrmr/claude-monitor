@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  clockText, duration, footRight, iconKind, lastText, limitPct, limitWindow, limitsTitle, linkText, overlayOf, plural, resetText,
+  clockText, duration, footRight, iconKind, lastText, limitPct, limitWindow, limitsTitle, linkText, moreText, overlayLines, overlayOf,
+  plural, resetText,
 } from '../web/format.js';
 
 const TZ = 120; // UTC+2
@@ -63,9 +64,9 @@ test('the link label: the machine name, inactive sessions, no connection', () =>
   assert.equal(linkText({ ...base, lost: true, ever: false }), 'no connection to the service');
 });
 
-test('session icon: background work looks like work; an error outranks the state', () => {
+test('session icon: a finished turn with background work differs from work; an error outranks the state', () => {
   assert.equal(iconKind({ state: 'working' }), 'working');
-  assert.equal(iconKind({ state: 'background' }), 'working');
+  assert.equal(iconKind({ state: 'background' }), 'background');
   assert.equal(iconKind({ state: 'waiting' }), 'waiting');
   assert.equal(iconKind({ state: 'done' }), 'done');
   assert.equal(iconKind({ state: 'sleeping' }), 'sleeping');
@@ -74,10 +75,32 @@ test('session icon: background work looks like work; an error outranks the state
 
 test('overlay: "needs input" comes before an end-of-turn message; one dismissed with a click stays hidden', () => {
   const alert = { id: 'a', project: 'frontend', more: 1 };
-  const notice = { id: 'n', project: 'docs', error: null, more: 0 };
+  const notice = { id: 'n', project: 'docs', state: 'done', error: null, more: 0 };
   assert.equal(overlayOf({ alert, notice })?.kind, 'waiting');
   assert.equal(overlayOf({ alert, notice })?.more, 1);
   assert.equal(overlayOf({ alert, notice }, 'a')?.session.id, 'n');
   assert.equal(overlayOf({ alert: null, notice: { ...notice, error: 'overloaded' } })?.kind, 'error');
   assert.equal(overlayOf({ alert: null, notice: null }), null);
+});
+
+test('overlay: DONE only if the session has finished; if it continues on its own, REPLIED', () => {
+  const kind = (/** @type {string} */ state) => overlayOf({ alert: null, notice: { id: 'n', state, error: null, more: 0 } })?.kind;
+  assert.equal(kind('done'), 'done');
+  assert.deepEqual(['background', 'sleeping', 'working'].map(kind), ['replied', 'replied', 'replied']);
+});
+
+test('overlay lines: what needs an answer comes before the title; in a reply, the title comes first', () => {
+  const session = { text: 'Allow Bash: make', title: 'Update the README' };
+  assert.deepEqual(overlayLines({ kind: 'waiting', session }), ['Allow Bash: make', 'Update the README']);
+  assert.deepEqual(overlayLines({ kind: 'done', session: { ...session, text: '' } }), ['Update the README']);
+  const reply = { text: 'Background command: Watch the log', title: 'Update the README' };
+  assert.deepEqual(overlayLines({ kind: 'replied', session: reply }), ['Update the README', 'Background command: Watch the log']);
+  assert.deepEqual(overlayLines({ kind: 'replied', session: { ...reply, title: '' } }), ['Background command: Watch the log']);
+  assert.deepEqual(overlayLines({ kind: 'done', session: {} }), []);
+});
+
+test('how many other sessions are waiting or have an unread message', () => {
+  assert.equal(moreText({ kind: 'waiting', more: 2 }), '2 more waiting');
+  assert.equal(moreText({ kind: 'replied', more: 1 }), '1 more unread');
+  assert.equal(moreText({ kind: 'done', more: 0 }), '');
 });

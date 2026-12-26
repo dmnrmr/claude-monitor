@@ -2,8 +2,12 @@
 // the tab title and the tab icon color. The board simply sits on the desk, but a browser window
 // is usually covered by other windows.
 
-const KIND_TITLE = { waiting: 'Needs input', done: 'Done', error: 'Error' };
-const STATE_COLOR = { waiting: '#FFB020', done: '#34C77B', error: '#FF5A5F', working: '#5AA9FF', idle: '#3A434E', lost: '#3A434E' };
+import { moreText, overlayLines } from './format.js';
+
+const KIND_TITLE = { waiting: 'Needs input', done: 'Done', replied: 'Replied', error: 'Error' };
+const STATE_COLOR = {
+  waiting: '#FFB020', done: '#34C77B', replied: '#34C77B', error: '#FF5A5F', working: '#5AA9FF', idle: '#3A434E', lost: '#3A434E',
+};
 
 const supported = () => 'Notification' in window && window.isSecureContext;
 
@@ -57,7 +61,8 @@ export class Attention {
     this.#setFavicon(STATE_COLOR[state]);
 
     // Notify about a new overlay. The 5-minute reminder counts as new too: there was no overlay before it.
-    const key = o ? `${o.kind}:${o.session.id}:${o.session.since}` : '';
+    // DONE that turns into REPLIED, because the session continues on its own, is still the same message.
+    const key = o ? `${o.kind === 'waiting' ? 'waiting' : 'message'}:${o.session.id}:${o.session.since}` : '';
     if (key === this.#key) return;
     const first = this.#key === undefined;
     this.#key = key;
@@ -70,9 +75,7 @@ export class Attention {
   #notify(o) {
     if (!supported() || Notification.permission !== 'granted' || document.hasFocus()) return;
     const s = o.session;
-    // As in the overlay: what needs an answer or how the turn ended, the session title, how many more.
-    const more = o.more > 0 ? `${o.more} more ${o.kind === 'waiting' ? 'waiting' : 'done'}` : '';
-    const body = [s.text || s.title, s.text ? s.title : '', more].filter(Boolean).join('\n');
+    const body = [...overlayLines(o), moreText(o)].filter(Boolean).join('\n'); // as in the overlay
     try {
       const note = new Notification(`${KIND_TITLE[o.kind]} · ${s.project}`, { body, tag: 'claude-monitor', renotify: true });
       note.addEventListener('click', () => {

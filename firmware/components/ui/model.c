@@ -56,10 +56,9 @@ static void parse_session(const cJSON *obj, session_t *s)
     model_copy_utf8(s->text, sizeof(s->text), str_field(obj, "text"));
 
     const char *state = str_field(obj, "state");
-    // "background": the turn has ended, but background agents or commands are still running.
-    // For the screen, this counts as working.
     s->state = is(state, "waiting") ? SESSION_WAITING
              : is(state, "done") ? SESSION_DONE
+             : is(state, "background") ? SESSION_BACKGROUND
              : is(state, "sleeping") ? SESSION_SLEEPING
              : SESSION_WORKING;
 

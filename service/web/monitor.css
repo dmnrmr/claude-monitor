@@ -83,7 +83,7 @@
 .icon b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 13px/1 var(--inter); }
 .row .icon b { font-size: 12px; }
 .icon.waiting { color: var(--amber); }
-.icon.done { color: var(--green); }
+.icon.done, .icon.background { color: var(--green); }
 .icon.sleeping { color: var(--blue); }
 .icon.error { color: var(--red); }
 
@@ -129,10 +129,10 @@
 .empty-none { font: 600 17px/21px var(--inter); }
 .empty-last { font: 500 14px/17px var(--inter); color: var(--muted); }
 
-/* The overlay on top of everything: NEEDS INPUT, DONE, ERROR */
+/* The overlay on top of everything: NEEDS INPUT, DONE, REPLIED, ERROR */
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 6, 8, 0.667); cursor: pointer; }
 .overlay.waiting { --c: var(--amber); --on: #1A1200; --on2: #4A3A00; --line: rgba(26, 18, 0, 0.22); }
-.overlay.done { --c: var(--green); --on: #04220F; --on2: #0D4A26; --line: rgba(4, 34, 15, 0.22); }
+.overlay.done, .overlay.replied { --c: var(--green); --on: #04220F; --on2: #0D4A26; --line: rgba(4, 34, 15, 0.22); }
 .overlay.error { --c: var(--red); --on: #2B0607; --on2: #5E1517; --line: rgba(43, 6, 7, 0.22); }
 .overlay .frame { position: absolute; inset: 0; border: 4px solid var(--c); animation: cm-pulse 700ms linear infinite alternate; pointer-events: none; }
 @keyframes cm-pulse { from { opacity: 1; } to { opacity: 0.3; } }

@@ -157,23 +157,103 @@ test("a needs-input overlay and another session's end-of-turn message arrive tog
   assert.equal(v.notice?.id, 'b');
 });
 
-test('the turn ended but a background agent is still running: "background", no DONE message', () => {
-  const { store, hook } = setup();
-  hook('UserPromptSubmit');
+/** The prompts that start or join a turn when a background command or a background agent reports back. */
+const COMMAND_REPORT = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>';
+const AGENT_REPORT = '<agent-message from="a1">\n[Subagent hand-back] The text below is the final report of a subagent\n</agent-message>';
+const WATCHER = { id: 'b1', type: 'shell', status: 'running', description: 'Watch the dev server log' };
+
+test('the turn ended but a background agent is still running: "background" and REPLIED, then DONE', () => {
+  const { clock, store, hook } = setup();
+  hook('UserPromptSubmit', { prompt: 'Check the docs' });
   hook('Stop', { background_tasks: [{ id: 't1', type: 'subagent', status: 'running', description: 'Read the docs' }], session_crons: [] });
   let [s] = store.view().sessions;
   assert.equal(s.state, 'background');
   assert.equal(s.text, 'Background agent: Read the docs');
-  assert.equal(store.view().notice, null);
+  const replied = store.view().notice;
+  assert.equal(replied?.state, 'background', 'the state tells the screen that this is not DONE');
+  assert.equal(replied?.text, 'Background agent: Read the docs');
   hook('PostToolUse', { tool_name: 'WebFetch', agent_id: 'a1', agent_type: 'general-purpose' });
   [s] = store.view().sessions;
   assert.equal(s.state, 'background', 'agent tools do not turn the session into "working"');
   // The agent reported back: the turn started on its own, so the UserPromptSubmit hook fires.
-  hook('UserPromptSubmit');
+  clock.t += 5 * MIN;
+  hook('UserPromptSubmit', { prompt: AGENT_REPORT });
   assert.equal(store.view().sessions[0].state, 'working');
+  assert.equal(store.view().notice?.since, replied?.since, 'nobody has seen the reply yet, so its message stays');
+  assert.equal(store.view().notice?.text, '');
   hook('Stop', { background_tasks: [], session_crons: [] });
   assert.equal(store.view().sessions[0].state, 'done');
+  assert.equal(store.view().notice?.state, 'done');
+  assert.equal(store.view().notice?.since, clock.t);
+});
+
+test('a watcher keeps running: each prompt from a person gets a REPLIED message, turns that start on their own do not', () => {
+  const { store, hook } = setup();
+  hook('UserPromptSubmit', { prompt: 'Watch the log and fix what breaks' });
+  // A command that ran in the background during the turn has finished: its report joins the turn.
+  hook('UserPromptSubmit', { prompt: COMMAND_REPORT });
+  hook('Stop', { background_tasks: [WATCHER] });
+  assert.equal(store.view().notice?.id, 's1', 'the turn still answers the person');
+  store.dismiss('s1');
+  assert.equal(store.view().notice, null);
+  assert.equal(store.view().sessions[0].state, 'background', 'the session stays on the list after a tap');
+  for (const prompt of [COMMAND_REPORT, AGENT_REPORT, 'Another Claude session sent a message:\n<cross-session-message from="x">hi</cross-session-message>']) {
+    hook('UserPromptSubmit', { prompt });
+    hook('PostToolUse', { tool_name: 'Edit' });
+    hook('Stop', { background_tasks: [WATCHER] });
+    assert.equal(store.view().notice, null, prompt);
+  }
+  // A person writes while Claude is working on a report.
+  hook('UserPromptSubmit', { prompt: COMMAND_REPORT });
+  hook('UserPromptSubmit', { prompt: 'And the tests?' });
+  hook('Stop', { background_tasks: [WATCHER] });
   assert.equal(store.view().notice?.id, 's1');
+  hook('UserPromptSubmit', { prompt: 'Thanks' });
+  assert.equal(store.view().notice, null, 'a person at the computer has seen the reply');
+});
+
+test('the source field of the hook, when Claude Code sends it, tells who started the turn', () => {
+  const { store, hook } = setup();
+  const turn = (/** @type {object} */ extra) => {
+    hook('UserPromptSubmit', extra);
+    hook('Stop', { background_tasks: [WATCHER] });
+    const { notice } = store.view();
+    store.dismiss('s1');
+    return notice !== null;
+  };
+  for (const source of ['user', 'sdk']) assert.equal(turn({ source, prompt: '<task-notification> what is this tag?' }), true, source);
+  for (const source of ['system', 'loop_wakeup', 'schedule_wakeup']) assert.equal(turn({ source, prompt: 'Check CI' }), false, source);
+});
+
+test('an interrupted turn leaves no message, even about an earlier reply', () => {
+  const { store, hook } = setup();
+  hook('UserPromptSubmit', { prompt: 'Watch the log' });
+  hook('Stop', { background_tasks: [WATCHER] });
+  hook('UserPromptSubmit', { prompt: COMMAND_REPORT });
+  hook('Interrupt');
+  assert.equal(store.view().notice, null);
+});
+
+test('after an API error, the turn that continues the work still answers the person', () => {
+  const { store, hook } = setup();
+  hook('UserPromptSubmit', { prompt: 'Watch the log' });
+  hook('StopFailure', { error: 'rate_limit' });
+  hook('UserPromptSubmit', { source: 'system', prompt: 'Continue' });
+  assert.equal(store.view().notice, null, 'the error is out of date, and there is no reply yet');
+  hook('Stop', { background_tasks: [WATCHER] });
+  assert.equal(store.view().notice?.state, 'background');
+  assert.equal(store.view().notice?.error, null);
+});
+
+test('the REPLIED message survives a service restart', () => {
+  const { clock, store, hook } = setup();
+  hook('UserPromptSubmit', { prompt: 'Watch the log' });
+  hook('Stop', { background_tasks: [WATCHER], session_crons: [{ schedule: '0 9 * * *', recurring: true, prompt: 'secret' }] });
+  const saved = JSON.stringify(store.snapshot());
+  assert.equal(saved.includes('secret'), false, 'scheduled prompts are not saved as text');
+  const restored = new Store({ now: () => clock.t });
+  restored.restore(JSON.parse(saved));
+  assert.equal(restored.view().notice?.state, 'background');
 });
 
 test('several background tasks are counted; finished ones are not', () => {
@@ -190,19 +270,28 @@ test('several background tasks are counted; finished ones are not', () => {
   assert.equal(store.view().sessions[0].text, 'Background: 2 agents, 1 command');
 });
 
-test('timer wake-up: "Wakes up at …", no DONE message', () => {
+test('timer wake-up: "Wakes up at …" and REPLIED to the person, nothing after the run itself', () => {
   const { clock, store, hook } = setup();
   clock.t = new Date(2026, 11, 16, 14, 20, 30).getTime();
-  hook('UserPromptSubmit');
-  hook('Stop', { background_tasks: [], session_crons: [{ id: 'c1', schedule: '37 14 16 12 *', recurring: false, prompt: 'check CI' }] });
+  const prompt = `check CI ${'and the logs '.repeat(100)}`;
+  const clipped = `${prompt.slice(0, 1000)}… [+${prompt.length - 1000} chars]`; // as in the Stop hook
+  hook('UserPromptSubmit', { prompt: '/loop check CI' });
+  hook('Stop', { background_tasks: [], session_crons: [{ id: 'c1', schedule: '37 14 16 12 *', recurring: false, prompt: clipped }] });
   const [s] = store.view().sessions;
   assert.equal(s.state, 'sleeping');
   assert.equal(s.text, 'Wakes up at 14:37');
-  assert.equal(store.view().notice, null);
+  assert.equal(store.view().notice?.state, 'sleeping');
+  assert.equal(store.view().notice?.text, 'Wakes up at 14:37');
   assert.equal(store.view().counts.working, 1);
+  store.dismiss('s1');
   clock.t = new Date(2026, 11, 16, 14, 37, 5).getTime();
-  hook('UserPromptSubmit');
+  hook('UserPromptSubmit', { prompt });
   assert.equal(store.view().sessions[0].state, 'working');
+  hook('Stop', { session_crons: [{ id: 'c2', schedule: '47 14 16 12 *', recurring: false, prompt: '<<autonomous-loop-dynamic>>' }] });
+  assert.equal(store.view().notice, null);
+  hook('UserPromptSubmit', { prompt: '# Autonomous loop check\n\nYou are being invoked on a timer' });
+  hook('Stop', { session_crons: [{ id: 'c3', schedule: '57 14 16 12 *', recurring: false, prompt: '<<autonomous-loop-dynamic>>' }] });
+  assert.equal(store.view().notice, null);
 });
 
 test('scheduled tasks: the next run', () => {

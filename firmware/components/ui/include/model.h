@@ -15,6 +15,7 @@ typedef enum {
     SESSION_WORKING,
     SESSION_WAITING,
     SESSION_DONE,
+    SESSION_BACKGROUND,         // the turn has ended, but background agents or commands are still running
     SESSION_SLEEPING,           // the turn has ended; the session is waiting for a scheduled run
 } session_state_t;
 
@@ -55,7 +56,7 @@ typedef struct {
     bool has_alert;
     session_t alert;
     int alert_more;             // how many other sessions need input besides alert
-    bool has_notice;            // a large end-of-turn message (DONE or ERROR)
+    bool has_notice;            // a large end-of-turn message (DONE, REPLIED or ERROR)
     session_t notice;
     int notice_more;            // how many other sessions have an end-of-turn message nobody has dismissed
     bool has_limits;

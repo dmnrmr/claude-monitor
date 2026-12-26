@@ -1,4 +1,5 @@
 // Tracks the state of Claude Code sessions and builds the screen state from it.
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { nextCronTime } from './cron.js';
@@ -20,7 +21,7 @@ const IDLE_POLLS = 2; // Claude has finished if `claude agents` reports idle thi
  *   since: number, startedAt: number, lastEventAt: number, visible: boolean,
  *   error: string | null, interrupted: boolean, dismissedAt: number | null, noticeAt: number | null,
  *   seenInAgents: boolean, missingPolls: number, idlePolls: number, pid: number | null,
- *   turnOver: boolean, background: string, waitingAgent: string | null
+ *   turnOver: boolean, unanswered: boolean, scheduled: string[], background: string, waitingAgent: string | null
  * }} Session
  * @typedef {{ pct: number, resetsAt: number | null }} LimitWindow
  * @typedef {LimitWindow & { updatedAt: number }} FableWindow with its own update time, because only the /usage report has this limit
@@ -35,6 +36,11 @@ const IDLE_POLLS = 2; // Claude has finished if `claude agents` reports idle thi
 // sleeping: the session is waiting for a scheduled run.
 const RANK = { waiting: 0, working: 1, background: 1, sleeping: 1, done: 2, idle: 3 };
 const FINISHED_TASK = /^(completed?|done|finished|failed|killed|stopped|cancell?ed|error)$/i;
+// Who started a turn, from the UserPromptSubmit hook. The Agent SDK declares a `source` field for this,
+// but Claude Code 2.1.358 does not send it yet. Until it does, go by how the prompts that Claude Code
+// writes itself begin: a background task's report, a message from another session, an autonomous /loop.
+const MACHINE_SOURCES = new Set(['system', 'loop_wakeup', 'schedule_wakeup', 'poll_event']);
+const MACHINE_PROMPT = /^\s*(?:(?:Another Claude session sent a message:\s*)?<(?:task-notification|agent-message|cross-session-message)\b|# Autonomous loop check\b)/;
 
 /**
  * @param {string} id
@@ -48,8 +54,35 @@ function newSession(id, now) {
     since: now, startedAt: now, lastEventAt: now, visible: false,
     error: null, interrupted: false, dismissedAt: null, noticeAt: null,
     seenInAgents: false, missingPolls: 0, idlePolls: 0, pid: null,
-    turnOver: false, background: '', waitingAgent: null,
+    turnOver: false, unanswered: false, scheduled: [], background: '', waitingAgent: null,
   };
+}
+
+/**
+ * A fingerprint of a prompt, to recognize a scheduled prompt when it arrives without keeping its text.
+ * The Stop hook clips scheduled prompts to 1000 characters, so compare only the beginning.
+ * @param {unknown} prompt
+ */
+function fingerprint(prompt) {
+  return createHash('sha256').update(String(prompt ?? '').trim().slice(0, 900)).digest('hex').slice(0, 16);
+}
+
+/**
+ * Fingerprints of the prompts that scheduled runs will submit, from the Stop hook's `session_crons`.
+ * @param {unknown} list
+ */
+function scheduledPrompts(list) {
+  return Array.isArray(list) ? list.filter((c) => c?.prompt).map((c) => fingerprint(c.prompt)) : [];
+}
+
+/**
+ * Whether a person sent this prompt. If Claude Code wrote it itself, the turn starts on its own: a
+ * background task reported back, another session sent a message or a scheduled run is due.
+ * @param {Session} s @param {any} e a UserPromptSubmit event
+ */
+function fromPerson(s, e) {
+  if (typeof e.source === 'string') return !MACHINE_SOURCES.has(e.source);
+  return !MACHINE_PROMPT.test(String(e.prompt ?? '')) && !s.scheduled.includes(fingerprint(e.prompt));
 }
 
 /**
@@ -219,14 +252,19 @@ export class Store extends EventEmitter {
     switch (event) {
       case 'SessionStart':
         break;
-      case 'UserPromptSubmit':
+      case 'UserPromptSubmit': {
         // The hook also fires when a turn starts on its own: a scheduled run or a background agent's report.
+        // Such a turn leaves the message about the previous one on the screen: nobody may have seen it yet.
+        const person = fromPerson(s, e);
+        if (person) s.unanswered = true;
+        if (person || s.error) s.noticeAt = null;
         s.error = null;
         s.interrupted = false;
         s.turnOver = false;
         s.background = '';
         this.#set(s, 'working', now);
         break;
+      }
       case 'PreToolUse':
         if (e.tool_name === 'AskUserQuestion') this.#wait(s, e, now, 'question', describeQuestion(e.tool_input));
         else if (e.tool_name === 'ExitPlanMode') this.#wait(s, e, now, 'plan', describePlan(e.tool_input));
@@ -252,18 +290,18 @@ export class Store extends EventEmitter {
       case 'Stop': {
         // The Stop hook lists what is still running: background tasks and scheduled runs.
         // Such a session has not finished: it waits for them and continues on its own, so there is no DONE message.
+        // But a watcher can run for hours, so if the turn answered a person's prompt, say so: REPLIED.
         s.turnOver = true;
         const tasks = pendingTasks(e.background_tasks);
         const wake = tasks.length ? null : nextWake(e.session_crons, now);
         s.background = tasks.length ? describeBackground(tasks) : '';
-        if (tasks.length) {
-          this.#set(s, 'background', now, null, s.background);
-        } else if (wake) {
-          this.#set(s, 'sleeping', now, null, describeWake(wake.at, wake.recurring, now));
-        } else {
-          if (s.state !== 'done') s.noticeAt = now;
-          this.#set(s, 'done', now);
-        }
+        s.scheduled = scheduledPrompts(e.session_crons);
+        const finished = !tasks.length && !wake;
+        if (finished ? s.state !== 'done' : s.unanswered) s.noticeAt = now;
+        s.unanswered = false;
+        if (tasks.length) this.#set(s, 'background', now, null, s.background);
+        else if (wake) this.#set(s, 'sleeping', now, null, describeWake(wake.at, wake.recurring, now));
+        else this.#set(s, 'done', now);
         break;
       }
       case 'StopFailure':
@@ -275,8 +313,10 @@ export class Store extends EventEmitter {
         break;
       case 'Interrupt':
         s.turnOver = true;
+        s.unanswered = false;
         s.background = '';
         s.interrupted = true;
+        s.noticeAt = null;
         this.#set(s, 'done', now);
         break;
       default:
@@ -414,11 +454,13 @@ export class Store extends EventEmitter {
     const waiting = active.filter((s) => s.state === 'waiting');
     const alert = waiting.find((s) => s.dismissedAt === null || now - s.dismissedAt >= this.remindMs);
     // An end-of-turn message stays until someone dismisses it, even after the session becomes
-    // inactive. Show the session that finished last and count the others. If a needs-input
-    // overlay is open at the same time, the screen shows that overlay first.
+    // inactive or continues on its own: DONE if the session has finished, REPLIED if it has not.
+    // Show the session whose turn ended last and count the others. If a needs-input overlay is
+    // open at the same time, the screen shows that overlay first.
     const notices = shown
-      .filter((s) => s.state === 'done' && s.noticeAt !== null)
-      .sort((a, b) => (b.noticeAt ?? 0) - (a.noticeAt ?? 0));
+      .filter((s) => s.noticeAt !== null)
+      .map((s) => ({ ...publicSession(s), since: /** @type {number} */ (s.noticeAt) }))
+      .sort((a, b) => b.since - a.since);
     const count = (/** @type {SessionState} */ state) => active.filter((s) => s.state === state).length;
     return {
       now,
@@ -428,7 +470,7 @@ export class Store extends EventEmitter {
       counts: { waiting: waiting.length, working: count('working') + count('background') + count('sleeping'), done: count('done') },
       alert: alert ? { ...publicSession(alert), more: waiting.length - 1 } : null,
       notice: notices.length
-        ? { ...publicSession(notices[0]), text: notices[0].error ? `API error: ${notices[0].error}` : '', more: notices.length - 1 }
+        ? { ...notices[0], ...(notices[0].error ? { text: `API error: ${notices[0].error}` } : {}), more: notices.length - 1 }
         : null,
       limits: this.limits,
       last,
@@ -470,8 +512,8 @@ export class Store extends EventEmitter {
     s.kind = kind;
     s.detail = detail;
     s.idlePolls = 0;
-    // The session is working again or needs input, so someone has already noticed that its turn ended.
-    if (state !== 'done') s.noticeAt = null;
+    // Whoever responds to this request will see how the last turn ended too.
+    if (state === 'waiting') s.noticeAt = null;
     if (state !== 'idle') s.visible = true;
   }
 

@@ -326,10 +326,21 @@ static const lv_point_precise_t check_22[] = { { 6.5, 11.5 }, { 9.5, 14.5 }, { 1
 static const lv_point_precise_t clock_16[] = { { 8, 4.5 }, { 8, 8 }, { 10.5, 8 } };
 static const lv_point_precise_t clock_22[] = { { 11, 6 }, { 11, 11 }, { 14.5, 11 } };
 
+/** A check mark or clock hands: a line through three points of the icon. */
+static lv_obj_t *icon_line(lv_obj_t *icon, const lv_point_precise_t *points, int stroke, uint32_t color)
+{
+    lv_obj_t *line = lv_line_create(icon);
+    lv_line_set_points(line, points, 3);
+    lv_obj_set_style_line_width(line, stroke, 0);
+    lv_obj_set_style_line_color(line, lv_color_hex(color), 0);
+    lv_obj_set_style_line_rounded(line, true, 0);
+    return line;
+}
+
 static lv_obj_t *status_icon(lv_obj_t *parent, const session_t *s, int size)
 {
     int stroke = size >= 20 ? 2 : 2;
-    if (s->state == SESSION_WORKING && !s->error) {
+    if ((s->state == SESSION_WORKING || s->state == SESSION_BACKGROUND) && !s->error) {
         lv_obj_t *arc = lv_arc_create(parent);
         lv_obj_set_clickable(arc, false);
         lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
@@ -344,6 +355,10 @@ static lv_obj_t *status_icon(lv_obj_t *parent, const session_t *s, int size)
         lv_obj_set_style_arc_width(arc, stroke, LV_PART_INDICATOR);
         lv_obj_set_style_arc_color(arc, lv_color_hex(C_BLUE), LV_PART_INDICATOR);
         lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
+        if (s->state == SESSION_BACKGROUND) {
+            // The turn has ended, but something is still running: a check mark inside the arc.
+            icon_line(arc, size >= 20 ? check_22 : check_16, stroke, C_GREEN);
+        }
         return arc;
     }
 
@@ -355,14 +370,10 @@ static lv_obj_t *status_icon(lv_obj_t *parent, const session_t *s, int size)
     lv_obj_set_style_border_color(circle, lv_color_hex(color), 0);
 
     if ((s->state == SESSION_DONE || s->state == SESSION_SLEEPING) && !s->error) {
-        lv_obj_t *line = lv_line_create(circle);
         const lv_point_precise_t *points = s->state == SESSION_SLEEPING ? (size >= 20 ? clock_22 : clock_16)
                                                                         : (size >= 20 ? check_22 : check_16);
-        lv_line_set_points(line, points, 3);
-        lv_obj_set_style_line_width(line, stroke, 0);
-        lv_obj_set_style_line_color(line, lv_color_hex(color), 0);
-        lv_obj_set_style_line_rounded(line, true, 0);
-        lv_obj_set_pos(line, -stroke, -stroke);
+        lv_obj_t *line = icon_line(circle, points, stroke, color);
+        lv_obj_set_pos(line, -stroke, -stroke); // the border shifts the contents of the circle
     } else {
         lv_obj_t *mark = text(circle, size >= 20 ? &inter_700_13 : &inter_700_12, color, s->error ? "!" : "?");
         lv_obj_center(mark);
@@ -805,6 +816,8 @@ static void build_overlay(void)
         return;
     }
     model_copy_utf8(overlay_id, sizeof(overlay_id), a->id);
+    // If the session has not finished and continues on its own, Claude has just replied.
+    bool replied = notice && !a->error && a->state != SESSION_DONE;
     uint32_t color = C_AMBER, on = C_ON_AMBER, on_2 = C_ON_AMBER_2;
     const char *kind_text = "NEEDS INPUT";
     overlay_name = "needs-input overlay";
@@ -814,8 +827,8 @@ static void build_overlay(void)
         overlay_name = "error overlay";
     } else if (notice) {
         color = C_GREEN, on = C_ON_GREEN, on_2 = C_ON_GREEN_2;
-        kind_text = "DONE";
-        overlay_name = "done overlay";
+        kind_text = replied ? "REPLIED" : "DONE";
+        overlay_name = replied ? "replied overlay" : "done overlay";
     }
 
     overlay = box(lv_layer_top());
@@ -859,9 +872,14 @@ static void build_overlay(void)
     lv_obj_t *project = text(card, &inter_700_32, on, a->project);
     ellipsis(project, LV_PCT(100));
 
-    // The main line says what needs an answer or how the turn ended; without it, the session
-    // title takes its place.
-    const char *main_text = a->text[0] ? a->text : a->title;
+    // The main line says what needs an answer or how the turn ended, and the session title goes
+    // below it. In a reply, the title comes first, and what is still running goes below it.
+    const char *main_text = replied ? a->title : a->text;
+    const char *second_text = replied ? a->text : a->title;
+    if (!main_text[0]) {
+        main_text = second_text;
+        second_text = "";
+    }
     if (main_text[0]) {
         lv_obj_t *what = text(card, &inter_600_20, on, main_text);
         lv_obj_set_width(what, LV_PCT(100));
@@ -873,9 +891,9 @@ static void build_overlay(void)
             lv_label_set_long_mode(what, LV_LABEL_LONG_MODE_DOTS);
         }
     }
-    if (a->text[0] && a->title[0]) {
-        lv_obj_t *title = text(card, &inter_500_15, on_2, a->title);
-        ellipsis(title, LV_PCT(100));
+    if (second_text[0]) {
+        lv_obj_t *second = text(card, &inter_500_15, on_2, second_text);
+        ellipsis(second, LV_PCT(100));
     }
 
     lv_obj_t *hint = row(card, 8);
@@ -890,7 +908,7 @@ static void build_overlay(void)
     int more = notice ? view.notice_more : view.alert_more;
     if (more > 0) {
         char buf[32];
-        snprintf(buf, sizeof(buf), "%d more %s", more, notice ? "done" : "waiting");
+        snprintf(buf, sizeof(buf), "%d more %s", more, notice ? "unread" : "waiting");
         text(hint, &inter_600_14, on_2, buf);
     }
 }
